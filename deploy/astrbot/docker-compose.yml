@@ -1,0 +1,14 @@
+services:
+  astrbot:
+    image: soulter/astrbot:latest
+    container_name: astrbot
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    ports:
+      - "6185:6185"
+      - "6199:6199"
+    volumes:
+      - ./data:/AstrBot/data
+      - ../../plugins:/AstrBot/data/plugins
+      - /etc/localtime:/etc/localtime:ro

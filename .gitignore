@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 运行时数据与密钥
+deploy/astrbot/data/
+deploy/llbot/data/
+.env
+*.token
+auth_token.txt
+
+# 本地证据/截图/日志
+Output/
+
+# 数据集与训练产物（具体策略以后定，先不入库）
+datasets/
+runs/
+checkpoints/
+*.pth
+*.pt
+*.ckpt
+*.db
+*.db-*
+*.sqlite*

@@ -1,0 +1,5 @@
+name: astrbot_plugin_meme_admin
+author: Leo0721
+version: "0.1.0"
+display_name: 表情包管理插件
+desc: 开发中的表情包管理插件：接收图片并计算 SHA-256，为后续分类和群管理做准备。
