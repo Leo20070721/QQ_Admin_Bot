@@ -1,27 +1,27 @@
 # QQ_Admin_Bot
 
-一个个人学习项目：基于 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 搭建 QQ 群管理机器人，并计划通过微调 MobileNetV3-Small 用以判断表情包中是否包含特定角色，然后决定是否执行撤回策略。
+一个个人学习项目：基于 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 搭建 QQ 群管理机器人，通过微调 MobileNetV3-Small 判断表情包中是否包含特定角色，为后续群管理功能打基础。
 
-> 状态：初步开发中。
-> 当前已完成：AstrBot 与自定义插件的本地 ChatUI 测试
+> 状态：首版模型已接入 AstrBot 插件，正在继续改进模型精度并准备群管理功能。
+> 当前已完成：AstrBot + LLBot/QQ 链路、首版数据集、MobileNetV3-Small 基线、ONNX 导出与插件推理接入。
 
 ## 项目目标
 
-- 判断表情包中是否存在指定主体（先支持一个角色，但是按照多标签 sigmoid 设计，便于以后拓展可识别的角色数量）；
+- 判断表情包中是否存在指定主体（先支持一个角色，但按多标签 sigmoid 设计，便于以后扩展可识别的角色数量）；
 - 集成到 QQ 群机器人中，为后续群管理功能打基础；
-- 原始由LLM总结得到的技术约束与路线见 [Goal.md](./Goal.md)。（另注：后续具体实现并不以此为准）
+- 原始由 LLM 总结得到的技术约束与路线见 [Goal.md](./Goal.md)。（另注：后续具体实现并不以此为准）
 
 ## 当前进度
 
 - [X] Docker Compose 部署 AstrBot；
-- [X] 最小 AstrBot 插件 `astrbot_plugin_meme_admin`：接收图片、计算 SHA-256 并回复；
+- [X] 最小 AstrBot 插件 `astrbot_plugin_meme_admin`：接收图片、计算 SHA-256；
 - [X] AstrBot ChatUI 本地测试通过；
-- [ ] 接入 LLBot 与 QQ；
-- [ ] 表情包数据集整理与标注；
-- [ ] 微调 MobileNetV3-Small、评估、导出 ONNX；
-- [ ] 模型接入插件、日志与回归测试；
+- [X] 接入 LLBot 与 QQ；
+- [X] 表情包数据集首版（199 张：109 正 / 90 负，持续扩充）；
+- [X] MobileNetV3-Small 基线训练、评估、ONNX 导出；
+- [ ] 模型接入插件、日志与回归测试：ONNX 推理已在真实 QQ 群测试通过，正式回归测试待补；
 - [ ] 群管理功能；
-- [ ] 跨端部署（手机部署并且24h运行）。
+- [ ] 跨端部署（手机部署并且 24h 运行）。
 
 ## 架构
 
@@ -34,17 +34,28 @@ QQ 小号 <-> LLBot（NTQQ 协议） <-> OneBot v11 <-> AstrBot <-> 插件 <-> O
 当前可运行部分：
 
 ```text
-ChatUI (WebChat) <-> AstrBot <-> meme_admin 插件（接收图片 + SHA-256）
+QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
 ```
+
+插件对 WebChat 回复图片 SHA-256 和分类概率；对目标 QQ 群只记录日志，不自动回复，也不执行管理动作。
+
+## 当前模型基线
+
+- 数据：199 张唯一图片，109 正 / 90 负；train/val/test = 141/28/30；
+- 模型：MobileNetV3-Small，冻结卷积骨干，只训练新的线性分类头（577 个可训练参数）；
+- 输入：160×160 RGB，每个样本取 3 帧，在帧维度取最大值；
+- 阈值：验证集搜索得到 0.45；
+- 指标：val F1 0.968，test F1 0.941；
+- 当前错误主要来自“普通真实熊猫”和“画风差别较大的熊喵喵”；后续继续补数据后重训。
 
 ## 技术栈
 
 | 组件           | 选型                  | 说明                                       |
 | -------------- | --------------------- | ------------------------------------------ |
 | 机器人应用框架 | AstrBot               | 消息事件、插件、WebUI/ChatUI               |
-| 协议端         | LLBot（计划）         | QQ 账号登录，输出 OneBot v11               |
+| 协议端         | LLBot                 | QQ 账号登录，输出 OneBot v11               |
 | 模型           | MobileNetV3-Small     | ImageNet 预训练，共享骨干 + 多标签 sigmoid |
-| 推理           | ONNX Runtime（CPU）   | 详见 Goal.md                               |
+| 推理           | ONNX Runtime（CPU）   | 运行在 AstrBot 容器内                      |
 | 部署           | Docker Compose / WSL2 | 后续评估迁移到 Android 设备                |
 
 ## 目录结构
@@ -53,15 +64,71 @@ ChatUI (WebChat) <-> AstrBot <-> meme_admin 插件（接收图片 + SHA-256）
 .
 ├── Goal.md
 ├── README.md
+├── TODO.md
 ├── deploy/
 │   └── astrbot/
 │       ├── docker-compose.yml
-│       └── data/                # 运行时数据，属于.gitignore
-└── plugins/
-    └── astrbot_plugin_meme_admin/
-        ├── main.py
-        └── metadata.yml
+│       └── data/                # 运行时数据，属于 .gitignore
+├── datasets/                    # 本地数据集，属于 .gitignore
+├── runs/                        # 训练产物与 ONNX，属于 .gitignore
+├── plugins/
+│   └── astrbot_plugin_meme_admin/
+│       ├── main.py
+│       ├── inference.py         # ONNX 推理与帧采样
+│       ├── requirements.txt     # onnxruntime
+│       ├── _conf_schema.json
+│       └── metadata.yml
+└── scripts/
+    ├── extract_group_images.py
+    ├── import_manual_images.py
+    ├── label_tool.py
+    ├── extract_frames.py
+    ├── make_splits.py
+    ├── train_baseline.py
+    └── export_onnx.py
 ```
+
+## 模型训练与推理
+
+训练环境为 `qqadmin` conda 环境：
+
+```bash
+conda activate qqadmin
+cd /home/leo0721/DSH/QQ_Admin_Bot
+```
+
+新数据放入 `datasets/incoming/xiongmiaomiao/` 后：
+
+```bash
+python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/positive" \
+  --exclude-dir used --character xiongmiaomiao --label 1
+python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/hard_negative" \
+  --character xiongmiaomiao --label 0
+python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/negative" \
+  --character xiongmiaomiao --label 0
+
+python scripts/extract_frames.py
+python scripts/make_splits.py
+python scripts/train_baseline.py
+python scripts/export_onnx.py
+```
+
+把导出的模型放到 AstrBot 容器的 data 目录（该目录不进入 Git）：
+
+```bash
+mkdir -p deploy/astrbot/data/models
+cp runs/baseline/meme_admin.onnx runs/baseline/meme_admin_meta.json deploy/astrbot/data/models/
+```
+
+首次部署需要安装插件依赖并重启 AstrBot：
+
+```bash
+cd deploy/astrbot
+docker compose exec astrbot python3 -m pip install -r /AstrBot/data/plugins/astrbot_plugin_meme_admin/requirements.txt
+docker compose restart astrbot
+```
+
+插件配置里可以设置 `inference_enabled`、`model_path` 和 `metadata_path`；默认路径是 `/AstrBot/data/models/meme_admin.onnx` 和 `/AstrBot/data/models/meme_admin_meta.json`。
 
 ## 快速开始
 
@@ -78,16 +145,18 @@ docker compose logs astrbot | grep -i "password"
 
 在 ChatUI 中：
 
-发送 /memestatus 查看插件状态；
-上传图片，插件会回复收到的图片数量和 SHA-256 前缀。
+- 发送 `/memestatus` 查看插件状态和模型加载情况；
+- 上传图片，插件会回复图片数量、SHA-256 前缀和每个角色的推理结果。
+
 另注：
-插件通过 ../../plugins:/AstrBot/data/plugins 挂载到容器；
-data/ 已加入 .gitignore，不会提交运行时数据和密钥。
+
+- 插件通过 `../../plugins:/AstrBot/data/plugins` 挂载到容器；
+- `data/` 和 `runs/` 已加入 `.gitignore`，不会提交运行时数据、模型和密钥。
 
 ## 声明
 
-1. 个人学习项目，不对安全性、稳定性的问题做保证
-2. 第三方协议端和签名服务存在账号风险，请谨慎使用
+1. 个人学习项目，不对安全性、稳定性的问题做保证；
+2. 第三方协议端和签名服务存在账号风险，请谨慎使用。
 
 [GitHub：Leo20070721](https://github.com/Leo20070721/)
 Leo20070721@foxmail.com

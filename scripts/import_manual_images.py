@@ -31,6 +31,10 @@ def image_ext(data: bytes) -> str:
         return ".jpg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ".webp"
+    if data[4:8] == b"ftyp" and any(
+        brand in data[8:32] for brand in (b"avif", b"avis")
+    ):
+        return ".avif"
     return ".bin"
 
 
@@ -64,13 +68,21 @@ def write_labels(labels: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="导入手工收集的图片")
     parser.add_argument("--source-dir", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument(
+        "--exclude-dir",
+        action="append",
+        default=[],
+        help="跳过指定名称的子目录（可重复，例如 --exclude-dir used）",
+    )
     parser.add_argument("--character", default=None, help="给导入图片打标签的角色 id")
     parser.add_argument("--label", type=int, choices=[0, 1], default=None)
     args = parser.parse_args()
 
     if (args.character is None) != (args.label is None):
         parser.error("--character 和 --label 必须同时提供")
-    if not args.source_dir.is_dir():
+
+    source_dir = args.source_dir.resolve()
+    if not source_dir.is_dir():
         sys.exit(f"目录不存在: {args.source_dir}")
 
     IMAGES_DIR.mkdir(parents=True, exist_ok=True)
@@ -89,12 +101,18 @@ def main() -> None:
 
     scanned = 0
     skipped = 0
+    excluded = 0
     labeled = 0
     now = int(time.time())
+    exclude_dirs = set(args.exclude_dir)
 
     with MANUAL_JSONL.open("a", encoding="utf-8") as out:
-        for path in sorted(args.source_dir.rglob("*")):
+        for path in sorted(source_dir.rglob("*")):
             if not path.is_file():
+                continue
+            relative_parts = path.relative_to(source_dir).parts
+            if any(part in exclude_dirs for part in relative_parts[:-1]):
+                excluded += 1
                 continue
             scanned += 1
             data = path.read_bytes()
@@ -136,8 +154,9 @@ def main() -> None:
         write_labels(labels)
 
     print(
-        f"完成：扫描 {scanned} 个文件，跳过 {skipped} 个，"
-        f"写入标签 {labeled} 条，已处理图片唯一哈希 {len(seen_manual)} 个"
+        f"完成：扫描 {scanned} 个文件，跳过未知格式 {skipped} 个，"
+        f"跳过排除目录 {excluded} 个，写入标签 {labeled} 条，"
+        f"已处理图片唯一哈希 {len(seen_manual)} 个"
     )
 
 

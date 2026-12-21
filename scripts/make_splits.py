@@ -16,7 +16,9 @@ LABELS_FILE = DATASETS / "labels.csv"
 SPLITS_FILE = DATASETS / "splits.csv"
 
 CHARACTER = "xiongmiaomiao"
-HASH_THRESHOLD = 15
+# 阈值 12：当前数据上可以合并近重复且不产生正负混组；
+# 15 会把白底动漫图、牌子等无关图片和正样本错误连成一组。
+HASH_THRESHOLD = 12
 RANDOM_SEED = 42
 TRAIN_RATIO = 0.70
 VAL_RATIO = 0.15

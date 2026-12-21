@@ -64,6 +64,10 @@ def image_ext(data: bytes) -> str:
         return ".jpg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ".webp"
+    if data[4:8] == b"ftyp" and any(
+        brand in data[8:32] for brand in (b"avif", b"avis")
+    ):
+        return ".avif"
     return ".bin"
 
 

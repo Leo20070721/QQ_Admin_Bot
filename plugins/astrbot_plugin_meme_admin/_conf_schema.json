@@ -4,5 +4,23 @@
     "description": "填写要监听图片的 QQ 群号",
     "default": [],
     "hint": "只处理列表中的群；WebChat 测试不受限制。留空表示不记录任何 QQ 群图片。"
+  },
+  "inference_enabled": {
+    "type": "bool",
+    "description": "是否启用 ONNX 模型推理",
+    "default": true,
+    "hint": "关闭后只记录图片的 SHA-256，不加载模型。"
+  },
+  "model_path": {
+    "type": "string",
+    "description": "ONNX 模型路径（容器内路径）",
+    "default": "/AstrBot/data/models/meme_admin.onnx",
+    "hint": "重新训练并导出模型后，把新的 meme_admin.onnx 复制到该路径即可。"
+  },
+  "metadata_path": {
+    "type": "string",
+    "description": "模型元数据 JSON 路径（容器内路径）",
+    "default": "/AstrBot/data/models/meme_admin_meta.json",
+    "hint": "包含角色列表、输入尺寸、阈值等信息，需要和模型一起更新。"
   }
 }
