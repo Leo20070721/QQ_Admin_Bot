@@ -22,5 +22,17 @@
     "description": "模型元数据 JSON 路径（容器内路径）",
     "default": "/AstrBot/data/models/meme_admin_meta.json",
     "hint": "包含角色列表、输入尺寸、阈值等信息，需要和模型一起更新。"
+  },
+  "recall_enabled": {
+    "type": "bool",
+    "description": "启用自动撤回",
+    "default": false,
+    "hint": "仅对目标群和 aiocqhttp 平台生效。消息中任意图片达到撤回阈值时调用一次 delete_msg；撤回成功后保存图片和事件记录，失败时清理本次新增图片并记录失败原因。"
+  },
+  "recall_threshold": {
+    "type": "float",
+    "description": "撤回阈值",
+    "default": 0.64,
+    "hint": "独立于显示/日志阈值；用于判断是否触发自动撤回。"
   }
 }
