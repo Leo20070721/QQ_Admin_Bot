@@ -12,3 +12,28 @@ services:
       - ./data:/AstrBot/data
       - ../../plugins:/AstrBot/data/plugins
       - /etc/localtime:/etc/localtime:ro
+
+  llbot:
+    image: linyuchen/llbot:latest
+    container_name: llbot
+    restart: unless-stopped
+    depends_on:
+      - astrbot
+    environment:
+      - TZ=Asia/Shanghai
+      - AUTH_TOKEN=${LLBOT_AUTH_TOKEN}
+      - NTQQ_MODE=direct
+      - NTQQ_ACCOUNT=${LLBOT_ACCOUNT}
+      - ONEBOT_WS_REVERSE_URL=ws://astrbot:6199/ws
+      - ONEBOT_WS_REVERSE_TOKEN=${ONEBOT_TOKEN}
+      - ONEBOT_HTTP_HOST=0.0.0.0
+      - ONEBOT_HTTP_PORT=3000
+      - ONEBOT_HTTP_TOKEN=${ONEBOT_TOKEN}
+    ports:
+      - "3081:3080"
+      - "127.0.0.1:13000:3000"
+    volumes:
+      - ../llbot/data:/app/llbot/data
+    command:
+      - --plugin
+      - "@luckylillia-dev/plugin-onebot11"
