@@ -1,0 +1,8 @@
+{
+  "target_group_ids": {
+    "type": "list",
+    "description": "填写要监听图片的 QQ 群号",
+    "default": [],
+    "hint": "只处理列表中的群；WebChat 测试不受限制。留空表示不记录任何 QQ 群图片。"
+  }
+}
