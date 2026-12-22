@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
 from PIL import Image as PILImage
 from astrbot.api.message_components import File, Image
 
@@ -169,6 +170,12 @@ class PluginRecallTests(unittest.IsolatedAsyncioTestCase):
     async def collect(self, plugin, event):
         async for _ in plugin.on_image_message(event):
             pass
+
+    def test_plugin_version_reads_metadata_yml(self):
+        metadata = yaml.safe_load(
+            (PLUGIN_DIR / "metadata.yml").read_text(encoding="utf-8")
+        )
+        self.assertEqual(main.PLUGIN_VERSION, str(metadata["version"]))
 
     async def test_target_group_filter_skips_other_group(self):
         path = make_image_file(self.tmp / "meme.png")

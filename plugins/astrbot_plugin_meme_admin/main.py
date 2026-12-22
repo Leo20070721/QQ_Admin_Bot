@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.message_components import File, Image
@@ -17,7 +18,17 @@ except ImportError:  # 兼容按普通脚本方式加载
     from inference import MemeClassifier
     from recall_store import RecallStore
 
-PLUGIN_VERSION = "0.2.0"
+
+def _read_plugin_version() -> str:
+    """从同目录 metadata.yml 读取版本号，避免和 AstrBot 插件元数据不同步。"""
+    metadata_path = Path(__file__).resolve().with_name("metadata.yml")
+    metadata = yaml.safe_load(metadata_path.read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict) or not metadata.get("version"):
+        raise ValueError(f"metadata.yml 缺少 version 字段: {metadata_path}")
+    return str(metadata["version"])
+
+
+PLUGIN_VERSION = _read_plugin_version()
 DEFAULT_MODEL_PATH = "/AstrBot/data/models/meme_admin.onnx"
 DEFAULT_METADATA_PATH = "/AstrBot/data/models/meme_admin_meta.json"
 DEFAULT_RECALL_THRESHOLD = 0.64

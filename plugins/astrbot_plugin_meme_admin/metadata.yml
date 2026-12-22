@@ -1,5 +1,5 @@
 name: astrbot_plugin_meme_admin
 author: Leo0721
-version: "0.2.0"
+version: "1.0.0"
 display_name: 表情包管理插件
-desc: 接收图片并计算 SHA-256，使用 ONNX 模型判断表情包是否包含指定角色；QQ 群只记录日志，WebChat 返回推理结果，为后续群管理功能做准备。
+desc: 接收并提取消息中的表情包/图片，使用 ONNX 模型判断表情包/图片是否包含指定角色；若模型计算指定角色的值超过设定阈值，则将表情包/图片保存，并尝试执行撤回命令。
