@@ -76,6 +76,11 @@ def main() -> None:
     )
     parser.add_argument("--character", default=None, help="给导入图片打标签的角色 id")
     parser.add_argument("--label", type=int, choices=[0, 1], default=None)
+    parser.add_argument(
+        "--mark-used",
+        action="store_true",
+        help="导入成功后将源文件移动到同目录的 used/ 下",
+    )
     args = parser.parse_args()
 
     if (args.character is None) != (args.label is None):
@@ -103,6 +108,7 @@ def main() -> None:
     skipped = 0
     excluded = 0
     labeled = 0
+    processed_paths = []
     now = int(time.time())
     exclude_dirs = set(args.exclude_dir)
 
@@ -111,7 +117,9 @@ def main() -> None:
             if not path.is_file():
                 continue
             relative_parts = path.relative_to(source_dir).parts
-            if any(part in exclude_dirs for part in relative_parts[:-1]):
+            if "used" in relative_parts[:-1] or any(
+                part in exclude_dirs for part in relative_parts[:-1]
+            ):
                 excluded += 1
                 continue
             scanned += 1
@@ -149,15 +157,30 @@ def main() -> None:
                     "note": existing.get("note", ""),
                 }
                 labeled += 1
+            processed_paths.append(path)
 
     if args.character is not None:
         write_labels(labels)
+
+    moved = 0
+    if args.mark_used:
+        for path in processed_paths:
+            used_dir = path.parent / "used"
+            used_dir.mkdir(parents=True, exist_ok=True)
+            destination = used_dir / path.name
+            if destination.exists():
+                print(f"跳过移动（used 中已存在同名文件）: {destination}")
+                continue
+            path.replace(destination)
+            moved += 1
 
     print(
         f"完成：扫描 {scanned} 个文件，跳过未知格式 {skipped} 个，"
         f"跳过排除目录 {excluded} 个，写入标签 {labeled} 条，"
         f"已处理图片唯一哈希 {len(seen_manual)} 个"
     )
+    if args.mark_used:
+        print(f"已移动 {moved} 个源文件到 used/")
 
 
 if __name__ == "__main__":

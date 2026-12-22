@@ -2,8 +2,8 @@
 
 一个个人学习项目：基于 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 搭建 QQ 群管理机器人，通过微调 MobileNetV3-Small 判断表情包中是否包含特定角色，为后续群管理功能打基础。
 
-> 状态：首版模型已接入 AstrBot 插件，正在继续改进模型精度并准备群管理功能。
-> 当前已完成：AstrBot + LLBot/QQ 链路、首版数据集、MobileNetV3-Small 基线、ONNX 导出与插件推理接入。
+> 状态：首版模型已接入 AstrBot 插件，自动撤回功能已接入；正在继续改进模型精度。
+> 当前已完成：AstrBot + LLBot/QQ 链路、首版数据集、MobileNetV3-Small 基线、ONNX 导出与插件推理接入、自动撤回。
 
 ## 项目目标
 
@@ -17,7 +17,7 @@
 - [X] 最小 AstrBot 插件 `astrbot_plugin_meme_admin`：接收图片、计算 SHA-256；
 - [X] AstrBot ChatUI 本地测试通过；
 - [X] 接入 LLBot 与 QQ；
-- [X] 表情包数据集首版（199 张：109 正 / 90 负，持续扩充）；
+- [X] 表情包数据集首版（当前 207 张：117 正 / 90 负，持续扩充）；已用新数据重训一版模型；
 - [X] MobileNetV3-Small 基线训练、评估、ONNX 导出；
 - [ ] 模型接入插件、日志与回归测试：ONNX 推理已在真实 QQ 群测试通过，正式回归测试待补；
 - [ ] 群管理功能；
@@ -37,16 +37,16 @@ QQ 小号 <-> LLBot（NTQQ 协议） <-> OneBot v11 <-> AstrBot <-> 插件 <-> O
 QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
 ```
 
-插件对 WebChat 回复图片 SHA-256 和分类概率；对目标 QQ 群只记录日志，不自动回复，也不执行管理动作。
+插件对 WebChat 回复图片 SHA-256 和分类概率；对目标 QQ 群默认只记录日志，不自动回复。开启 `recall_enabled` 后，对达到撤回阈值的普通成员消息调用 `delete_msg` 并保存图片与事件；管理员/群主发送的消息通常无法由机器人管理员撤回。
 
 ## 当前模型基线
 
-- 数据：199 张唯一图片，109 正 / 90 负；train/val/test = 141/28/30；
+- 训练数据：207 张唯一图片（117 正 / 90 负），train/val/test = 148/28/31；
 - 模型：MobileNetV3-Small，冻结卷积骨干，只训练新的线性分类头（577 个可训练参数）；
 - 输入：160×160 RGB，每个样本取 3 帧，在帧维度取最大值；
 - 阈值：验证集搜索得到 0.45；
-- 指标：val F1 0.968，test F1 0.941；
-- 当前错误主要来自“普通真实熊猫”和“画风差别较大的熊喵喵”；后续继续补数据后重训。
+- 指标：val F1 0.968，test F1 0.944（2026-12-22，test 31 张；旧 199 张模型 test F1 0.941，备份在 `runs/baseline_v2/`）；
+- 当前错误主要来自“普通真实熊猫”和“画风差别较大的熊喵喵”；后续继续补数据后可用 `scripts/retrain.py` 补训。
 
 ## 技术栈
 
@@ -65,6 +65,8 @@ QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
 ├── Goal.md
 ├── README.md
 ├── TODO.md
+├── OPERATIONS.md                # 启停与运行手册
+├── DATASETS.md                  # 数据集结构与约定
 ├── deploy/
 │   └── astrbot/
 │       ├── docker-compose.yml
@@ -75,6 +77,7 @@ QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
 │   └── astrbot_plugin_meme_admin/
 │       ├── main.py
 │       ├── inference.py         # ONNX 推理与帧采样
+│       ├── recall_store.py      # 撤回图片与事件存储
 │       ├── requirements.txt     # onnxruntime
 │       ├── _conf_schema.json
 │       └── metadata.yml
@@ -84,6 +87,7 @@ QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
     ├── label_tool.py
     ├── extract_frames.py
     ├── make_splits.py
+    ├── retrain.py              # 一键补训流程
     ├── train_baseline.py
     └── export_onnx.py
 ```
@@ -97,18 +101,50 @@ conda activate qqadmin
 cd /home/leo0721/DSH/QQ_Admin_Bot
 ```
 
-新数据放入 `datasets/incoming/xiongmiaomiao/` 后：
+数据目录结构和维护约定见 [DATASETS.md](./DATASETS.md)。
+
+### 一键补训（推荐）
+
+新图片放入 `datasets/incoming/xiongmiaomiao/<类别>/` 后，在 `qqadmin` 环境运行：
+
+```bash
+# 先看看会处理哪些新文件
+python scripts/retrain.py --dry-run
+
+# 只导入、抽帧、增量切分，不训练
+python scripts/retrain.py --prepare-only
+
+# 完整补训：导入 → 抽帧 → 增量切分 → 备份 → 训练 → 导出 ONNX
+python scripts/retrain.py
+
+# 训练后直接部署并重启 AstrBot（可选）
+python scripts/retrain.py --deploy
+
+# 已经训练好，只部署当前 runs/baseline（可选）
+python scripts/retrain.py --deploy-only
+```
+
+`retrain.py` 默认只训练和导出，不修改线上部署；它会把 `runs/baseline` 备份到 `runs/backups/`，并打印新旧模型的验证集指标对比。新导入的源文件会自动移到对应目录的 `used/`。
+
+### 手动逐步执行（等价流程）
 
 ```bash
 python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/positive" \
-  --exclude-dir used --character xiongmiaomiao --label 1
+  --exclude-dir used --character xiongmiaomiao --label 1 --mark-used
+python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/hard_positive" \
+  --exclude-dir used --character xiongmiaomiao --label 1 --mark-used
 python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/hard_negative" \
-  --character xiongmiaomiao --label 0
+  --exclude-dir used --character xiongmiaomiao --label 0 --mark-used
 python3 scripts/import_manual_images.py --source-dir "$PWD/datasets/incoming/xiongmiaomiao/negative" \
-  --character xiongmiaomiao --label 0
+  --exclude-dir used --character xiongmiaomiao --label 0 --mark-used
 
 python scripts/extract_frames.py
-python scripts/make_splits.py
+
+# 增量加入新数据时：保留已有 val/test，新组默认进 train
+python scripts/make_splits.py --preserve-splits
+# 如果要从零重建切分（会重新打乱 train/val/test），才使用：
+# python scripts/make_splits.py
+
 python scripts/train_baseline.py
 python scripts/export_onnx.py
 ```

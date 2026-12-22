@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""按 dHash 近重复分组，再做分层 train/val/test 切分。"""
+"""按 dHash 近重复分组，再做分层 train/val/test 切分。
 
+默认重新全量切分；传入 --preserve-splits 时保留已有 splits.csv 中图片的
+train/val/test 归属，新出现的近重复组默认放入 train。
+"""
+
+import argparse
 import csv
 import random
 from collections import defaultdict
@@ -86,6 +91,58 @@ def build_groups(image_ids, frame_hashes):
     return sorted(grouped.values(), key=lambda group: group[0])
 
 
+def load_existing_splits() -> dict:
+    if not SPLITS_FILE.exists():
+        raise SystemExit(f"找不到已有切分文件：{SPLITS_FILE}")
+    splits = {}
+    with SPLITS_FILE.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            image_id = (row.get("image_id") or "").strip()
+            split = (row.get("split") or "").strip()
+            if not image_id:
+                continue
+            if split not in {"train", "val", "test"}:
+                raise SystemExit(
+                    f"已有 splits.csv 中存在非法 split：{image_id} -> {split!r}"
+                )
+            splits[image_id] = split
+    return splits
+
+
+def preserve_splits(groups, existing_splits):
+    """保留旧图片的 split；同一近重复组若跨旧 split 则报错。"""
+    group_to_split = {}
+    conflicts = []
+    new_groups = 0
+
+    for group in groups:
+        old_splits = {
+            existing_splits[image_id]
+            for image_id in group
+            if image_id in existing_splits
+        }
+        if len(old_splits) > 1:
+            conflicts.append((group, sorted(old_splits)))
+            continue
+        if old_splits:
+            group_to_split[tuple(group)] = next(iter(old_splits))
+        else:
+            group_to_split[tuple(group)] = "train"
+            new_groups += 1
+
+    if conflicts:
+        for group, split_values in conflicts:
+            print(
+                "split conflict:",
+                [(image_id, existing_splits.get(image_id)) for image_id in group],
+                split_values,
+            )
+        raise SystemExit("同一近重复组中的旧图片分属不同 split，停止，不写 splits.csv")
+
+    print(f"preserve-splits: 新出现且无法归入旧组的组数={new_groups}，默认放入 train")
+    return group_to_split
+
+
 def stratified_split(groups, labels, seed):
     rng = random.Random(seed)
     by_label = defaultdict(list)
@@ -134,6 +191,14 @@ def print_split_summary(groups, group_to_split, labels):
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="按近重复组切分 train/val/test")
+    parser.add_argument(
+        "--preserve-splits",
+        action="store_true",
+        help="保留已有 splits.csv 中图片的 split；新组默认放入 train",
+    )
+    args = parser.parse_args()
+
     labels = load_labels()
     image_ids = sorted(labels)
     frame_hashes = {
@@ -162,7 +227,19 @@ def main() -> None:
             print("mixed group:", [(image_id, labels[image_id]) for image_id in group])
         raise SystemExit("存在正负混组，停止，不写 splits.csv")
 
-    group_to_split = stratified_split(groups, labels, RANDOM_SEED)
+    if args.preserve_splits:
+        existing_splits = load_existing_splits()
+        missing = sorted(set(existing_splits) - set(image_ids))
+        if missing:
+            print(f"warning: {len(missing)} 个旧 split 图片不在 labels.csv 中，忽略")
+        new_image_count = sum(1 for image_id in image_ids if image_id not in existing_splits)
+        print(
+            f"preserve-splits: 旧 split 图片数={len(existing_splits)}, "
+            f"新图片数={new_image_count}"
+        )
+        group_to_split = preserve_splits(groups, existing_splits)
+    else:
+        group_to_split = stratified_split(groups, labels, RANDOM_SEED)
 
     rows = []
     for group_id, group in enumerate(groups):
