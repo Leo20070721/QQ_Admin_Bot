@@ -111,8 +111,10 @@ def make_transform():
     )
 
 
-def build_model(num_classes: int) -> nn.Module:
-    model = mobilenet_v3_small(weights=MobileNet_V3_Small_Weights.DEFAULT)
+def build_model(num_classes: int, pretrained: bool = True) -> nn.Module:
+    # 测试里加载 checkpoint 时不需要重新下载 ImageNet 预训练权重
+    weights = MobileNet_V3_Small_Weights.DEFAULT if pretrained else None
+    model = mobilenet_v3_small(weights=weights)
 
     # 冻结卷积骨干，只训练新的分类头
     for parameter in model.features.parameters():

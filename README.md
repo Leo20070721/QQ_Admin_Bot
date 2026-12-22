@@ -3,7 +3,7 @@
 一个个人学习项目：基于 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 搭建 QQ 群管理机器人，通过微调 MobileNetV3-Small 判断表情包中是否包含特定角色，为后续群管理功能打基础。
 
 > 状态：首版模型已接入 AstrBot 插件，自动撤回功能已接入；正在继续改进模型精度。
-> 当前已完成：AstrBot + LLBot/QQ 链路、首版数据集、MobileNetV3-Small 基线、ONNX 导出与插件推理接入、自动撤回。
+> 当前已完成：AstrBot + LLBot/QQ 链路、首版数据集、MobileNetV3-Small 基线、ONNX 导出与插件推理接入、自动撤回、回归测试。
 
 ## 项目目标
 
@@ -19,7 +19,7 @@
 - [X] 接入 LLBot 与 QQ；
 - [X] 表情包数据集首版（当前 207 张：117 正 / 90 负，持续扩充）；已用新数据重训一版模型；
 - [X] MobileNetV3-Small 基线训练、评估、ONNX 导出；
-- [ ] 模型接入插件、日志与回归测试：ONNX 推理已在真实 QQ 群测试通过，正式回归测试待补；
+- [X] 模型接入插件、日志与回归测试：ONNX 推理已在真实 QQ 群测试通过，回归测试与一键运行脚本已补充；
 - [ ] 群管理功能；
 - [ ] 跨端部署（手机部署并且 24h 运行）。
 
@@ -81,6 +81,7 @@ QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
 │       ├── requirements.txt     # onnxruntime
 │       ├── _conf_schema.json
 │       └── metadata.yml
+├── tests/                       # 回归测试，见 tests/README.md
 └── scripts/
     ├── extract_group_images.py
     ├── import_manual_images.py
@@ -88,6 +89,7 @@ QQ / WebChat <-> AstrBot <-> meme_admin 插件 <-> ONNX Runtime（CPU）
     ├── extract_frames.py
     ├── make_splits.py
     ├── retrain.py              # 一键补训流程
+    ├── run_tests.sh            # 一键运行模型与插件测试
     ├── train_baseline.py
     └── export_onnx.py
 ```
@@ -188,6 +190,16 @@ docker compose logs astrbot | grep -i "password"
 
 - 插件通过 `../../plugins:/AstrBot/data/plugins` 挂载到容器；
 - `data/` 和 `runs/` 已加入 `.gitignore`，不会提交运行时数据、模型和密钥。
+
+## 回归测试
+
+项目自带模型/推理、数据流程和插件行为回归测试，详细说明见 [tests/README.md](./tests/README.md)。
+
+```bash
+bash scripts/run_tests.sh
+```
+
+脚本会先在 `qqadmin` 环境运行单元与模型测试，再把测试目录临时复制到运行中的 `astrbot` 容器中运行插件测试。模型测试需要本机的 `datasets/` 与 `runs/baseline/`；插件测试使用模拟事件，不会真实撤回 QQ 消息。
 
 ## 声明
 
